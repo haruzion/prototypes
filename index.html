@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI BUDDY BOMBER: BOSS HP ADJUSTED</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            background-color: #0f172a; 
+            color: #f8fafc; 
+            user-select: none; 
+            font-family: 'Mochiy Pop One', sans-serif; 
+            overflow: hidden; 
+            touch-action: manipulation;
+        }
+        #game-container { width: 100%; max-width: 480px; margin: 0 auto; }
+        canvas { 
+            image-rendering: pixelated; 
+            border: 4px solid #6366f1; 
+            border-radius: 12px;
+            width: 100%;
+            height: auto;
+            background: #1e293b;
+            box-shadow: 0 0 30px rgba(99, 102, 241, 0.3);
+            touch-action: none;
+        }
+        .stat-card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            padding: 4px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .btn-control {
+            background: #334155;
+            border: 1px solid #475569;
+            border-bottom: 4px solid #1e293b;
+            border-radius: 12px;
+            width: 50px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            color: white;
+        }
+        .btn-control:active {
+            transform: translateY(2px);
+            border-bottom-width: 1px;
+        }
+        #ai-bubble {
+            position: absolute;
+            pointer-events: none;
+            background: white;
+            border: 2px solid #6366f1;
+            border-radius: 10px;
+            padding: 4px 8px;
+            font-size: 11px;
+            color: #1e293b;
+            opacity: 0;
+            transition: opacity 0.2s;
+            z-index: 20;
+            white-space: nowrap;
+        }
+        .stage-badge {
+            background: #6366f1;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 12px;
+        }
+        .auto-active {
+            background: #10b981 !important;
+            box-shadow: 0 0 15px rgba(16, 185, 129, 0.4);
+            border-color: #34d399 !important;
+            color: white !important;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-start min-h-screen p-2">
+
+    <div id="game-container" class="flex flex-col gap-2">
+        <div class="px-2 mt-2 flex justify-between items-end">
+            <div>
+                <div class="flex items-center gap-2 mb-1">
+                    <span class="stage-badge" id="stage-label">STAGE 1</span>
+                    <h1 class="text-sm font-black text-indigo-400">AI BUDDY BOMBER</h1>
+                </div>
+                <div class="text-[10px] font-bold text-slate-400 flex items-center gap-1">
+                    🤖 BUDDY: <span id="ai-status">🔋🔋🔋</span>
+                </div>
+            </div>
+            <div id="life-container" class="text-xl tracking-tighter">❤️❤️❤️</div>
+        </div>
+
+        <div id="boss-ui" class="hidden px-2 mb-1">
+            <div class="flex justify-between text-[10px] mb-1 font-bold"><span id="boss-name">BOSS</span><span id="boss-hp-text">10/10</span></div>
+            <div class="h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                <div id="boss-hp-fill" class="h-full bg-gradient-to-r from-rose-600 to-orange-500 w-full transition-all duration-300"></div>
+            </div>
+        </div>
+        
+        <div class="relative">
+            <canvas id="game-canvas"></canvas>
+            <div id="ai-bubble"></div>
+            
+            <div id="overlay" class="absolute inset-0 bg-slate-900/90 flex flex-col items-center justify-center rounded-xl z-30 text-center p-6 border-2 border-indigo-500/50">
+                <div id="overlay-emoji" class="text-6xl mb-2">🚀</div>
+                <h2 id="overlay-title" class="text-2xl font-black text-white mb-1">全5ステージ攻略</h2>
+                <p id="overlay-msg" class="text-xs text-slate-400 mb-6 leading-relaxed">AIバディと協力して最深部を目指せ！<br>ステータスは次の面へ引き継がれるぞ！</p>
+                <button id="btn-start" class="bg-indigo-600 text-white px-12 py-4 rounded-xl font-bold text-lg shadow-[0_0_20px_rgba(79,70,229,0.5)] hover:bg-indigo-500 active:scale-95 transition-all">作戦開始</button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-4 gap-2 px-1">
+            <div class="stat-card"><div class="text-[8px] uppercase text-slate-500">火力</div><div id="p-range" class="text-xs font-bold text-orange-400">2</div></div>
+            <div class="stat-card"><div class="text-[8px] uppercase text-slate-500">爆弾</div><div id="p-cap" class="text-xs font-bold text-blue-400">1</div></div>
+            <div class="stat-card"><div class="text-[8px] uppercase text-slate-500">速度</div><div id="p-spd" class="text-xs font-bold text-emerald-400">1</div></div>
+            <div class="stat-card"><div class="text-[8px] uppercase text-slate-500">敵</div><div id="enemy-count" class="text-xs font-bold text-white">0</div></div>
+        </div>
+
+        <div class="flex justify-between items-center bg-slate-800/50 p-4 rounded-2xl border border-slate-700 gap-4">
+            <div class="grid grid-cols-3 gap-1">
+                <div></div>
+                <button id="ctrl-up" class="btn-control">▲</button>
+                <div></div>
+                <button id="ctrl-left" class="btn-control">◀</button>
+                <button id="ctrl-down" class="btn-control">▼</button>
+                <button id="ctrl-right" class="btn-control">▶</button>
+            </div>
+
+            <div class="flex flex-col gap-2 flex-1">
+                <button id="ctrl-auto" class="bg-slate-700 border-b-4 border-slate-900 text-slate-300 rounded-xl py-2 text-[12px] font-bold active:translate-y-0.5 active:border-b-0 transition-colors">
+                    AUTO: OFF (A)
+                </button>
+                <button id="ctrl-bomb" class="bg-rose-600 border-b-4 border-rose-900 text-white rounded-xl py-6 flex-1 text-3xl active:translate-y-1 active:border-b-0 shadow-lg shadow-rose-900/20">
+                    💣
+                </button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const TILE = 40, COLS = 11, ROWS = 11;
+    const EMPTY=0, WALL=1, BLOCK=2, BOMB=3, EXPLOSION=4, ITEM_F=5, ITEM_S=6, ITEM_C=7;
+    const AI_RESPAWN_TIME = 10;
+    const PLAYER_INVINCIBILITY_TIME = 150; 
+    const AI_INVINCIBILITY_TIME = 100;
+
+    let canvas, ctx;
+    let grid = [], bombs = [], enemies = [], stage = 1, isRunning = false;
+    let isAutoMode = false;
+    
+    // Players (Persistent Item stats)
+    let player = { 
+        x: 1, y: 1, 
+        range: 2, cap: 1, spd: 1, 
+        currentBombs: 0, lives: 3, invincibility: 0, lastMove: 0 
+    };
+    let ai = { 
+        id: 'ai', x: 9, y: 9, 
+        range: 2, cap: 2, 
+        currentBombs: 0, lastMove: 0, bubbleTimer: 0, lives: 3, active: true, damageTimer: 0, respawnTimer: 0 
+    };
+    let boss = null;
+
+    const STAGE_CONFIG = {
+        1: { enemies: 4, type: 'basic', name: "草原の試練" },
+        2: { enemies: 6, type: 'basic', name: "岩場の迷宮" },
+        3: { enemies: 5, type: 'fast', name: "高速の回廊" },
+        4: { enemies: 4, type: 'ghost', name: "亡霊の棲家" },
+        5: { enemies: 0, type: 'boss', name: "最終決戦：ドラゴンの巣" }
+    };
+
+    function initLevel(s) {
+        stage = s;
+        // Position and Life reset, but item stats are persistent
+        player.x = 1; player.y = 1;
+        player.lives = 3;
+        player.currentBombs = 0;
+        player.invincibility = 0;
+        
+        ai.x = COLS-2; ai.y = ROWS-2;
+        ai.lives = 3;
+        ai.active = true;
+        ai.currentBombs = 0;
+        ai.damageTimer = 0;
+        ai.respawnTimer = 0;
+        
+        bombs = []; enemies = []; boss = null;
+        
+        grid = Array.from({ length: ROWS }, (_, y) => 
+            Array.from({ length: COLS }, (_, x) => {
+                if (x === 0 || x === COLS-1 || y === 0 || y === ROWS-1 || (x%2===0 && y%2===0)) return WALL;
+                if ((x<3 && y<3) || (x>COLS-4 && y>ROWS-4)) return EMPTY;
+                let blockProb = 0.4;
+                if(s === 5) blockProb = 0.2;
+                return Math.random() < blockProb ? BLOCK : EMPTY;
+            })
+        );
+        
+        const config = STAGE_CONFIG[s];
+        document.getElementById('stage-label').innerText = `STAGE ${s}`;
+        
+        if (config.type !== 'boss') {
+            for(let i=0; i<config.enemies; i++) {
+                let ex, ey;
+                do {
+                    ex = Math.floor(Math.random()*(COLS-2))+1;
+                    ey = Math.floor(Math.random()*(ROWS-2))+1;
+                } while(grid[ey][ex] !== EMPTY || (ex<4 && ey<4));
+                
+                enemies.push({ 
+                    x: ex, y: ey, 
+                    type: config.type,
+                    moveWait: config.type === 'fast' ? 12 : 30,
+                    timer: 0
+                });
+            }
+            document.getElementById('boss-ui').classList.add('hidden');
+        } else {
+            // Updated Boss HP to 10
+            boss = { x: 5, y: 5, hp: 10, maxHp: 10, name: "古代の守護竜" };
+            document.getElementById('boss-ui').classList.remove('hidden');
+            document.getElementById('boss-name').innerText = boss.name;
+        }
+        
+        if(s > 1) showAiBubble(`ステージ${s}だ！準備はいい？`);
+        updateUI();
+    }
+
+    function updateUI() {
+        document.getElementById('life-container').innerText = "❤️".repeat(Math.max(0, player.lives));
+        const aiStatusEl = document.getElementById('ai-status');
+        if (ai.active) {
+            aiStatusEl.innerText = "🔋".repeat(Math.max(0, ai.lives));
+            aiStatusEl.className = "text-indigo-400";
+        } else {
+            aiStatusEl.innerText = `🛠️ 修理中(${ai.respawnTimer}s)`;
+            aiStatusEl.className = "text-rose-500 animate-pulse";
+        }
+        document.getElementById('p-range').innerText = player.range;
+        document.getElementById('p-cap').innerText = player.cap;
+        document.getElementById('p-spd').innerText = player.spd;
+        document.getElementById('enemy-count').innerText = boss ? "BOSS" : enemies.length;
+        if(boss) {
+            document.getElementById('boss-hp-fill').style.width = (boss.hp/boss.maxHp*100)+'%';
+            document.getElementById('boss-hp-text').innerText = `${boss.hp}/${boss.maxHp}`;
+        }
+        
+        const autoBtn = document.getElementById('ctrl-auto');
+        if(isAutoMode) {
+            autoBtn.innerText = "AUTO: ON (A)";
+            autoBtn.classList.add('auto-active');
+        } else {
+            autoBtn.innerText = "AUTO: OFF (A)";
+            autoBtn.classList.remove('auto-active');
+        }
+    }
+
+    function isWalkable(x, y, includeItems = true, isGhost = false) {
+        if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return false;
+        const val = grid[y][x];
+        if (isGhost) return val !== WALL;
+        if (val === EMPTY) return true;
+        if (includeItems && val >= ITEM_F) return true;
+        return false;
+    }
+
+    function getDangerMap() {
+        const dMap = Array.from({length: ROWS}, ()=>Array(COLS).fill(0));
+        bombs.forEach(b => {
+            dMap[b.y][b.x] = 1;
+            [[0,1],[0,-1],[1,0],[-1,0]].forEach(([dx,dy]) => {
+                for(let i=1; i<=b.range; i++) {
+                    const nx=b.x+dx*i, ny=b.y+dy*i;
+                    if(nx<0||nx>=COLS||ny<0||ny>=ROWS||grid[ny][nx]===WALL) break;
+                    dMap[ny][nx] = 1;
+                    if(grid[ny][nx]===BLOCK) break;
+                }
+            });
+        });
+        return dMap;
+    }
+
+    function genericAiBehavior(entity, targets, isPlayer) {
+        entity.lastMove++;
+        const moveSpeed = isPlayer ? Math.max(8, 15 - entity.spd) : 12;
+        if (entity.lastMove < moveSpeed) return;
+        entity.lastMove = 0;
+
+        const dMap = getDangerMap();
+        
+        if (dMap[entity.y][entity.x] === 1) {
+            const safePath = findPath(entity.x, entity.y, (x, y) => dMap[y][x] === 0);
+            if (safePath) { entity.x = safePath[0].x; entity.y = safePath[0].y; return; }
+        }
+
+        if (grid[entity.y][entity.x] >= ITEM_F) {
+            const item = grid[entity.y][entity.x];
+            if(isPlayer) {
+                if(item === ITEM_F) player.range++;
+                if(item === ITEM_S) player.spd++;
+                if(item === ITEM_C) player.cap++;
+            } else {
+                if(item === ITEM_F) ai.range++;
+                if(item === ITEM_C) ai.cap++;
+            }
+            grid[entity.y][entity.x] = EMPTY;
+            if(!isPlayer) showAiBubble("アイテム発見！");
+            updateUI();
+            return;
+        }
+
+        const canHitTarget = targets.some(t => 
+            (t.x === entity.x && Math.abs(t.y - entity.y) <= entity.range) || 
+            (t.y === entity.y && Math.abs(t.x - entity.x) <= entity.range)
+        );
+        
+        const nextToBlock = [[0,1],[0,-1],[1,0],[-1,0]].some(([dx,dy]) => 
+            grid[entity.y+dy] && grid[entity.y+dy][entity.x+dx] === BLOCK
+        );
+
+        if ((canHitTarget || nextToBlock) && entity.currentBombs < entity.cap) {
+            const otherChar = isPlayer ? ai : player;
+            const willHitFriend = (otherChar.x === entity.x && Math.abs(otherChar.y - entity.y) <= entity.range) || 
+                                 (otherChar.y === entity.y && Math.abs(otherChar.x - entity.x) <= entity.range);
+            if (!willHitFriend && dMap[entity.y][entity.x] === 0) {
+                placeBomb(entity);
+                return; 
+            }
+        }
+
+        const itemPath = findPath(entity.x, entity.y, (x, y) => grid[y][x] >= ITEM_F);
+        if (itemPath) { entity.x = itemPath[0].x; entity.y = itemPath[0].y; return; }
+
+        const targetPath = findPath(entity.x, entity.y, (x, y) => {
+            return targets.some(t => Math.abs(t.x - x) + Math.abs(t.y - y) <= entity.range);
+        });
+        if (targetPath) { entity.x = targetPath[0].x; entity.y = targetPath[0].y; return; }
+
+        const blockPath = findPath(entity.x, entity.y, (x, y) => {
+            return [[0,1],[0,-1],[1,0],[-1,0]].some(([dx,dy]) => grid[y+dy] && grid[y+dy][x+dx] === BLOCK);
+        });
+        if (blockPath) { entity.x = blockPath[0].x; entity.y = blockPath[0].y; return; }
+    }
+
+    function findPath(sx, sy, targetFn) {
+        const dMap = getDangerMap();
+        const queue = [{x: sx, y: sy, path: []}];
+        const visited = new Set([`${sx},${sy}`]);
+
+        while (queue.length > 0) {
+            const {x, y, path} = queue.shift();
+            if (targetFn(x, y)) return path.length > 0 ? path : null;
+
+            const dirs = [[0,1],[0,-1],[1,0],[-1,0]];
+            dirs.sort(() => Math.random() - 0.5);
+
+            for (const [dx, dy] of dirs) {
+                const nx = x + dx, ny = y + dy;
+                const key = `${nx},${ny}`;
+                if (isWalkable(nx, ny) && !visited.has(key)) {
+                    if (dMap[ny][nx] === 0 || dMap[sy][sx] === 1) {
+                        visited.add(key);
+                        queue.push({x: nx, y: ny, path: [...path, {x: nx, y: ny}]});
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    function placeBomb(owner) {
+        if (!isRunning) return;
+        if (owner.currentBombs >= owner.cap) return;
+        if (grid[owner.y][owner.x] === BOMB) return;
+
+        const b = { x: owner.x, y: owner.y, range: owner.range, owner: owner, timer: 2200 };
+        bombs.push(b);
+        owner.currentBombs++;
+        grid[b.y][b.x] = BOMB;
+        setTimeout(() => explode(b), b.timer);
+    }
+
+    function triggerDamage(target, isAi = false) {
+        if (isAi) {
+            if (ai.damageTimer <= 0 && ai.active) {
+                ai.lives--;
+                ai.damageTimer = AI_INVINCIBILITY_TIME;
+                updateUI();
+                if (ai.lives <= 0) { 
+                    ai.active = false; 
+                    ai.respawnTimer = AI_RESPAWN_TIME;
+                    startRespawnProcess();
+                } else {
+                    showAiBubble("ひえええ！");
+                }
+            }
+        } else {
+            if (player.invincibility <= 0) {
+                player.lives--;
+                player.invincibility = PLAYER_INVINCIBILITY_TIME;
+                updateUI();
+                if (player.lives <= 0) endGame(false);
+            }
+        }
+    }
+
+    function startRespawnProcess() {
+        const interval = setInterval(() => {
+            if (!isRunning) { clearInterval(interval); return; }
+            ai.respawnTimer--;
+            updateUI();
+            if (ai.respawnTimer <= 0) {
+                clearInterval(interval);
+                respawnAi();
+            }
+        }, 1000);
+    }
+
+    function respawnAi() {
+        let found = false;
+        const dirs = [[0,0],[0,1],[0,-1],[1,0],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]];
+        for (const [dx, dy] of dirs) {
+            const nx = player.x + dx, ny = player.y + dy;
+            if (isWalkable(nx, ny, false)) {
+                ai.x = nx; ai.y = ny;
+                found = true; break;
+            }
+        }
+        ai.lives = 3; ai.active = true; ai.damageTimer = AI_INVINCIBILITY_TIME;
+        updateUI();
+        showAiBubble("修理完了、戻ったよ！");
+    }
+
+    function explode(b) {
+        if (!bombs.includes(b)) return;
+        bombs = bombs.filter(x => x !== b);
+        if (b.owner) b.owner.currentBombs = Math.max(0, b.owner.currentBombs - 1);
+        if (grid[b.y][b.x] === BOMB) grid[b.y][b.x] = EMPTY;
+
+        const dirs = [[0,0],[0,1],[0,-1],[1,0],[-1,0]];
+        dirs.forEach(([dx, dy]) => {
+            for (let i = (dx === 0 && dy === 0 ? 0 : 1); i <= b.range; i++) {
+                const ex = b.x + dx * i, ey = b.y + dy * i;
+                if (ex < 0 || ex >= COLS || ey < 0 || ey >= ROWS || grid[ey][ex] === WALL) break;
+
+                const hit = grid[ey][ex];
+                grid[ey][ex] = EXPLOSION;
+
+                if (player.x === ex && player.y === ey) triggerDamage(player, false);
+                if (ai.active && ai.x === ex && ai.y === ey) triggerDamage(ai, true);
+                
+                enemies = enemies.filter(e => ! (e.x === ex && e.y === ey));
+
+                if (boss && boss.x === ex && boss.y === ey) {
+                    boss.hp--; updateUI();
+                    if (boss.hp <= 0) {
+                        boss = null;
+                        if(stage < 5) nextStage();
+                        else endGame(true);
+                    }
+                }
+
+                if (hit === BLOCK) {
+                    setTimeout(() => {
+                        grid[ey][ex] = Math.random() < 0.3 ? (Math.floor(Math.random()*3)+5) : EMPTY;
+                    }, 150);
+                    break;
+                }
+                
+                setTimeout(() => { if(grid[ey][ex] === EXPLOSION) grid[ey][ex] = EMPTY; }, 500);
+                if (dx === 0 && dy === 0) break;
+            }
+        });
+
+        if (enemies.length === 0 && !boss && isRunning) {
+            nextStage();
+        }
+    }
+
+    function nextStage() {
+        if (stage < 5) {
+            stage++;
+            isRunning = false;
+            const overlay = document.getElementById('overlay');
+            overlay.style.display = 'flex';
+            document.getElementById('overlay-title').innerText = `STAGE ${stage-1} CLEAR!`;
+            document.getElementById('overlay-emoji').innerText = "⭐";
+            document.getElementById('overlay-msg').innerText = `次の作戦地域: ${STAGE_CONFIG[stage].name}\n(アイテムの力は温存しているぞ！)`;
+            document.getElementById('btn-start').innerText = "次へ進む";
+        } else {
+            endGame(true);
+        }
+    }
+
+    function showAiBubble(txt) {
+        const b = document.getElementById('ai-bubble');
+        b.innerText = txt; b.style.opacity = 1;
+        ai.bubbleTimer = 80;
+    }
+
+    function endGame(win) {
+        isRunning = false;
+        const overlay = document.getElementById('overlay');
+        overlay.style.display = 'flex';
+        document.getElementById('overlay-title').innerText = win ? "MISSION ACCOMPLISHED" : "GAME OVER";
+        document.getElementById('overlay-emoji').innerText = win ? "🏆" : "💀";
+        document.getElementById('overlay-msg').innerText = win ? "全ステージ攻略！君たちは最高のコンビだ。" : "作戦失敗。ステータスを立て直して再挑戦だ。";
+        document.getElementById('btn-start').innerText = "最初からリトライ";
+        if(win || player.lives <= 0) {
+            stage = 1;
+            // Full stat reset on complete death or complete win
+            player.range = 2; player.cap = 1; player.spd = 1;
+            ai.range = 2; ai.cap = 2;
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        
+        for(let y=0; y<ROWS; y++) {
+            for(let x=0; x<COLS; x++) {
+                const px=x*TILE, py=y*TILE, t=grid[y][x];
+                if(t===WALL) {
+                    ctx.fillStyle="#334155"; ctx.fillRect(px,py,TILE,TILE);
+                    ctx.strokeStyle="#475569"; ctx.strokeRect(px+4,py+4,TILE-8,TILE-8);
+                } else if(t===BLOCK) {
+                    ctx.fillStyle="#475569"; ctx.beginPath(); ctx.roundRect(px+4,py+4,TILE-8,TILE-8,6); ctx.fill();
+                } else if(t===EXPLOSION) {
+                    ctx.fillStyle="#f59e0b"; ctx.beginPath(); ctx.arc(px+20,py+20,18,0,Math.PI*2); ctx.fill();
+                    ctx.fillStyle="#fef3c7"; ctx.beginPath(); ctx.arc(px+20,py+20,10,0,Math.PI*2); ctx.fill();
+                } else if(t>=ITEM_F) {
+                    const icons = ["","","","","","🔥","⚡","📦"];
+                    ctx.font="22px Arial"; ctx.textAlign="center";
+                    ctx.fillText(icons[t], px+20, py+28);
+                }
+            }
+        }
+
+        bombs.forEach(b => {
+            ctx.fillStyle="#000"; ctx.beginPath(); ctx.arc(b.x*TILE+20,b.y*TILE+20,16,0,Math.PI*2); ctx.fill();
+            ctx.fillStyle="#ef4444"; ctx.beginPath(); ctx.arc(b.x*TILE+28,b.y*TILE+12,4,0,Math.PI*2); ctx.fill();
+        });
+
+        ctx.font="28px Arial"; ctx.textAlign="center";
+        enemies.forEach(e => {
+            const icon = e.type === 'fast' ? "🐱" : (e.type === 'ghost' ? "👻" : "👾");
+            ctx.fillText(icon, e.x*TILE+20, e.y*TILE+32);
+        });
+        if(boss) ctx.fillText("🐲", boss.x*TILE+20, boss.y*TILE+32);
+        
+        if (player.invincibility > 0) {
+            player.invincibility--;
+            if (Math.floor(player.invincibility / 8) % 2 === 0) ctx.globalAlpha = 0.3;
+        }
+        ctx.fillText("🧑‍🚀", player.x*TILE+20, player.y*TILE+32);
+        if (isAutoMode) {
+            ctx.font = "bold 10px Arial";
+            ctx.fillStyle = "#10b981";
+            ctx.fillText("AUTO", player.x*TILE+20, player.y*TILE+8);
+            ctx.font = "28px Arial";
+        }
+        ctx.globalAlpha = 1.0;
+        
+        if (ai.active) {
+            if (ai.damageTimer > 0) {
+                ai.damageTimer--;
+                if (Math.floor(ai.damageTimer / 6) % 2 === 0) ctx.globalAlpha = 0.3;
+            }
+            ctx.fillText("🤖", ai.x*TILE+20, ai.y*TILE+32);
+            ctx.globalAlpha = 1.0;
+            
+            if (ai.bubbleTimer > 0) {
+                ai.bubbleTimer--;
+                const b = document.getElementById('ai-bubble');
+                const rect = canvas.getBoundingClientRect();
+                const scale = rect.width / canvas.width;
+                b.style.left = (rect.left + ai.x*TILE*scale) + 'px';
+                b.style.top = (rect.top + ai.y*TILE*scale - 35) + 'px';
+                if (ai.bubbleTimer === 0) b.style.opacity = 0;
+            }
+        }
+    }
+
+    function loop() {
+        if (isRunning) {
+            const targets = boss ? [boss] : enemies;
+            if (ai.active) genericAiBehavior(ai, targets, false);
+            if (isAutoMode) genericAiBehavior(player, targets, true);
+
+            enemies.forEach(e => {
+                e.timer++;
+                if (e.timer >= e.moveWait) {
+                    e.timer = 0;
+                    const dirs = [[0,1],[0,-1],[1,0],[-1,0]];
+                    const isGhost = e.type === 'ghost';
+                    let bestDir = null;
+                    if(isGhost || Math.random() < 0.7) {
+                        const target = (Math.random() < 0.5 || !ai.active) ? player : ai;
+                        dirs.sort((a,b) => {
+                            const d1 = Math.abs(e.x+a[0]-target.x) + Math.abs(e.y+a[1]-target.y);
+                            const d2 = Math.abs(e.x+b[0]-target.x) + Math.abs(e.y+b[1]-target.y);
+                            return d1 - d2;
+                        });
+                    } else {
+                        dirs.sort(() => Math.random() - 0.5);
+                    }
+                    for(let d of dirs) {
+                        if(isWalkable(e.x+d[0], e.y+d[1], true, isGhost)) {
+                            e.x += d[0]; e.y += d[1];
+                            break;
+                        }
+                    }
+                }
+            });
+
+            if(boss && Math.random() < 0.02) {
+                const dirs = [[0,1],[0,-1],[1,0],[-1,0]];
+                const d = dirs[Math.floor(Math.random()*4)];
+                if(isWalkable(boss.x+d[0], boss.y+d[1], true)) { boss.x+=d[0]; boss.y+=d[1]; }
+            }
+
+            const check = (target, isAi) => {
+                enemies.forEach(e => { if (e.x === target.x && e.y === target.y) triggerDamage(target, isAi); });
+                if (boss && boss.x === target.x && boss.y === target.y) triggerDamage(target, isAi);
+            };
+            check(player, false);
+            if (ai.active) check(ai, true);
+        }
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    const move = (dx, dy) => {
+        if(!isRunning) return;
+        isAutoMode = false;
+        updateUI();
+
+        if(isWalkable(player.x+dx, player.y+dy, true)) {
+            player.x+=dx; player.y+=dy;
+            const t = grid[player.y][player.x];
+            if(t >= ITEM_F) {
+                if(t===ITEM_F) player.range++;
+                if(t===ITEM_S) player.spd++;
+                if(t===ITEM_C) player.cap++;
+                grid[player.y][player.x] = EMPTY; updateUI();
+            }
+        }
+    };
+
+    window.onkeydown = e => {
+        if(e.key === "a" || e.key === "A") {
+            isAutoMode = !isAutoMode;
+            updateUI();
+            return;
+        }
+        if(e.key === " ") {
+            placeBomb(player);
+            return;
+        }
+        if(e.key.startsWith("Arrow")) {
+            if(e.key === "ArrowUp") move(0,-1);
+            if(e.key === "ArrowDown") move(0,1);
+            if(e.key === "ArrowLeft") move(-1,0);
+            if(e.key === "ArrowRight") move(1,0);
+        }
+    };
+
+    document.getElementById('ctrl-up').onclick = () => move(0,-1);
+    document.getElementById('ctrl-down').onclick = () => move(0,1);
+    document.getElementById('ctrl-left').onclick = () => move(-1,0);
+    document.getElementById('ctrl-right').onclick = () => move(1,0);
+    document.getElementById('ctrl-auto').onclick = () => { isAutoMode = !isAutoMode; updateUI(); };
+    document.getElementById('ctrl-bomb').onclick = () => placeBomb(player);
+
+    document.getElementById('btn-start').onclick = () => {
+        isRunning = true;
+        document.getElementById('overlay').style.display = 'none';
+        initLevel(stage);
+    };
+
+    window.onload = () => {
+        canvas = document.getElementById('game-canvas');
+        ctx = canvas.getContext('2d');
+        canvas.width = 440; canvas.height = 440;
+        initLevel(1);
+        loop();
+    };
+</script>
+</body>
+</html>
